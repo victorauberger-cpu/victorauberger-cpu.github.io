@@ -57,6 +57,8 @@
   .tick{font-weight:500}
   .co{display:block;font-size:11px;color:var(--muted)}
   .pill{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+  .pill.deriv{border-style:dashed}
+  .pill.deriv::after{content:"derivative";margin-left:6px;font-size:9px;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
   .long{color:var(--up)} .short{color:var(--down)}
   .up{color:var(--up)} .down{color:var(--down)}
   .open{color:var(--muted);font-style:italic}
@@ -218,6 +220,7 @@
       <button data-f="closed">Closed</button>
       <button data-f="long">Long</button>
       <button data-f="short">Short</button>
+      <button data-f="deriv">Derivatives</button>
     </div>
     <div class="tbl"><table id="pf"></table></div>
     <p class="note" id="asof"></p>
@@ -419,15 +422,31 @@ async function load(){
   const upd = PRICES.updated ? new Date(PRICES.updated) : null;
   const when = upd ? upd.toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "–";
   const sample = PRICES.sample ? '<span class="sample">sample data</span>' : "";
-  $("#asof").innerHTML = `Open positions marked at the latest trade in any session (pre-market, regular, after-hours or overnight), from Yahoo Finance (updated ${when}). Short returns = (entry − exit) / entry; leveraged returns are multiplied by the leverage. Prices in US dollars unless marked.${sample}`;
+  $("#asof").innerHTML = `Open positions marked at the latest trade in any session (pre-market, regular, after-hours or overnight), from Yahoo Finance (updated ${when}). Short returns = (entry − exit) / entry; puts and calls are options, tracked on the underlying share price (a put like a short, a call like a long); leveraged returns are multiplied by the leverage. Prices in US dollars unless marked.${sample}`;
   $("#perfNote").innerHTML = `Positions weighted by their size (amounts never shown). When no position is open, the money is assumed to sit in the S&amp;P 500. Updated ${when}.${sample}`;
+}
+
+// ---------- position labels: plain long/short, or the derivative used ----------
+function posLabel(r){
+  const ins = String(r.instrument || "").toLowerCase(), side = String(r.side || "").toUpperCase();
+  if (ins === "option") return (r.optionType || (r.side === "short" ? "put" : "call")).toUpperCase();
+  if (ins === "future") return "FUTURE " + side;
+  if (ins === "cfd") return "CFD " + side;
+  if (ins.includes("swap")) return "SWAP " + side;
+  return side;
+}
+function posTitle(r){
+  const ins = String(r.instrument || "").toLowerCase();
+  if (ins === "option") { const t = r.optionType || (r.side === "short" ? "put" : "call"); return `${t === "put" ? "Put" : "Call"} option: a derivative that gains when the share price ${t === "put" ? "falls" : "rises"}. Return tracked on the underlying share price, like a ${r.side} position.`; }
+  if (r.instrument) return `${r.instrument}: a derivative, ${r.side} the underlying. Return tracked on the underlying price.`;
+  return r.side === "short" ? "Short: gains when the price falls." : "Long: gains when the price rises.";
 }
 
 // ---------- Home: open holdings ----------
 function renderHoldings(){
   const open = rows.filter(r => r.isOpen).sort((a,b) => (b.ret??-9) - (a.ret??-9));
   $("#holdings").innerHTML = open.map(r => `<li>
-    <span class="tick">${esc(r.ticker)}</span><span class="pill ${r.side}">${r.side.toUpperCase()}${r.lev > 1 ? " " + r.lev + "×" : ""}</span>
+    <span class="tick">${esc(r.ticker)}</span><span class="pill ${r.side}${r.instrument ? " deriv" : ""}" title="${esc(posTitle(r))}">${posLabel(r)}${r.lev > 1 ? " " + r.lev + "×" : ""}</span>
     <span class="since">since ${fmtD(r.entryDate)}</span><span class="${cls(r.ret)}">${pct(r.ret)}</span></li>`).join("")
     || `<li class="note">No open positions right now.</li>`;
 }
@@ -613,13 +632,13 @@ const COLS = [
   ["exitDate","Closed"],["px","Exit / Last",1],["held","Days",1],["ret","Return",1]
 ];
 function renderTable(){
-  let list = rows.filter(r => filter==="all" || (filter==="open"&&r.isOpen) || (filter==="closed"&&!r.isOpen) || r.side===filter);
+  let list = rows.filter(r => filter==="all" || (filter==="open"&&r.isOpen) || (filter==="closed"&&!r.isOpen) || (filter==="deriv"&&!!r.instrument) || r.side===filter);
   list.sort((a,b) => { const x=a[sortKey], y=b[sortKey]; return (x>y?1:x<y?-1:0) * sortDir; });
   const head = `<tr>${COLS.map(([k,l,n]) => `<th class="${n?'num':''}" data-k="${k}">${l}${sortKey===k?(sortDir>0?" ↑":" ↓"):""}</th>`).join("")}</tr>`;
   const body = list.map((r, i) => `<tr class="${r.note ? "has-note" : ""}" data-i="${i}">
     <td><span class="tick">${esc(r.ticker)}</span><span class="co">${esc(r.name.replace(/ \(.*\)$/, ""))}</span></td>
     <td class="thesis">${esc(r.thesis || "")}${r.note ? `${r.thesis ? "<br>" : ""}<span class="notebtn">Write-up ↓</span>` : ""}</td>
-    <td><span class="pill ${r.side}">${r.side.toUpperCase()}</span></td>
+    <td><span class="pill ${r.side}${r.instrument ? " deriv" : ""}" title="${esc(posTitle(r))}">${posLabel(r)}</span></td>
     <td class="${r.lev > 1 ? "" : "open"}">${r.lev > 1 ? r.lev + "×" : "No"}</td>
     <td>${fmtDs(r.entryDate)}</td>
     <td class="num">${cur(r)}${fmtP(r.entry)}</td>
