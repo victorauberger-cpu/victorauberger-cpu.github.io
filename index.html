@@ -63,6 +63,9 @@
   .up{color:var(--up)} .down{color:var(--down)}
   .open{color:var(--muted);font-style:italic}
   .thesis{font-family:var(--serif);font-size:14px;color:var(--muted);white-space:normal;min-width:70px;max-width:200px}
+  .thesis .tx{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .thesis.full .tx{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
+  .thesis .more{font-family:var(--mono);font-size:12px;color:var(--accent);cursor:pointer;white-space:nowrap;display:inline-block;margin-top:2px}
 
   /* Risk table + write-ups */
   table.risk td,table.risk th{text-align:right}
@@ -158,6 +161,8 @@
 
   @media (max-width:600px){
     body{font-size:17px}
+    .thesis{max-width:150px;font-size:13px}
+    .thesis .tx{-webkit-line-clamp:2;line-clamp:2}
     .wrap{padding:40px 18px 60px}
     .stats{grid-template-columns:repeat(2,1fr)}
   }
@@ -416,7 +421,7 @@ async function load(){
     const lev = Number(p.leverage) || 1;
     const raw = px == null ? null : (p.side === "short" ? (p.entry - px) / p.entry : (px - p.entry) / p.entry);
     const ret = raw == null ? null : raw * lev;
-    return {...p, lev, isOpen, px, ret, held: days(p.entryDate, isOpen ? asOf : p.exitDate)};
+    return {...p, lev, isOpen, px, ret, held: days(p.entryDate, isOpen ? asOf : p.exitDate), entryTs: tradeTs(p.entryDate, p.entryTime), exitTs: isOpen ? null : tradeTs(p.exitDate, p.exitTime)};
   });
   renderStats(); renderTable(); renderHoldings(); drawChart(); renderRisk(); renderTradeStats();
   const upd = PRICES.updated ? new Date(PRICES.updated) : null;
@@ -424,6 +429,18 @@ async function load(){
   const sample = PRICES.sample ? '<span class="sample">sample data</span>' : "";
   $("#asof").innerHTML = `Open positions marked at the latest trade in any session (pre-market, regular, after-hours or overnight), from Yahoo Finance (updated ${when}). Short returns = (entry − exit) / entry; puts and calls are options, tracked on the underlying share price (a put like a short, a call like a long); leveraged returns are multiplied by the leverage. Prices in US dollars unless marked.${sample}`;
   $("#perfNote").innerHTML = `Positions weighted by their size (amounts never shown). When no position is open, the money is assumed to sit in the S&amp;P 500. Updated ${when}.${sample}`;
+}
+
+// ---------- trade time: date + time of day as one sortable instant (times are New York unless a zone is given) ----------
+function tradeTs(date, time){
+  if (!date) return null;
+  let d = date; const t = String(time || "");
+  const MON = {Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"};
+  const real = t.match(/\((\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);   // "16:10 (2 Dec after hours)": the real calendar day
+  if (real) d = date.slice(0, 4) + "-" + MON[real[2]] + "-" + real[1].padStart(2, "0");
+  const m = t.match(/(\d{1,2}):(\d{2})/); if (!m) return Date.parse(d + "T12:00:00Z");
+  const off = /JST|Tokyo/i.test(t) ? 9 : /CET|Paris|Xetra|Frankfurt/i.test(t) ? 1 : /GMT|London/i.test(t) ? 0 : -5;   // hours ahead of UTC
+  return Date.parse(`${d}T${m[1].padStart(2, "0")}:${m[2]}:00Z`) - off * 3600e3;
 }
 
 // ---------- position labels: plain long/short, or the derivative used ----------
@@ -633,11 +650,12 @@ const COLS = [
 ];
 function renderTable(){
   let list = rows.filter(r => filter==="all" || (filter==="open"&&r.isOpen) || (filter==="closed"&&!r.isOpen) || (filter==="deriv"&&!!r.instrument) || r.side===filter);
-  list.sort((a,b) => { const x=a[sortKey], y=b[sortKey]; return (x>y?1:x<y?-1:0) * sortDir; });
+  const SK = sortKey === "entryDate" ? "entryTs" : sortKey === "exitDate" ? "exitTs" : sortKey;
+  list.sort((a,b) => { const x=a[SK] ?? (sortDir < 0 ? -Infinity : Infinity), y=b[SK] ?? (sortDir < 0 ? -Infinity : Infinity); return ((x>y?1:x<y?-1:0) || ((a.entryTs ?? 0) - (b.entryTs ?? 0))) * sortDir; });
   const head = `<tr>${COLS.map(([k,l,n]) => `<th class="${n?'num':''}" data-k="${k}">${l}${sortKey===k?(sortDir>0?" ↑":" ↓"):""}</th>`).join("")}</tr>`;
   const body = list.map((r, i) => `<tr class="${r.note ? "has-note" : ""}" data-i="${i}">
     <td><span class="tick">${esc(r.ticker)}</span><span class="co">${esc(r.name.replace(/ \(.*\)$/, ""))}</span></td>
-    <td class="thesis">${esc(r.thesis || "")}${r.note ? `${r.thesis ? "<br>" : ""}<span class="notebtn">Write-up ↓</span>` : ""}</td>
+    <td class="thesis"><div class="tx">${esc(r.thesis || "")}</div>${(r.thesis || "").length > 110 ? `<span class="more">More ↓</span>` : ""}${r.note ? `${r.thesis ? "<br>" : ""}<span class="notebtn">Write-up ↓</span>` : ""}</td>
     <td><span class="pill ${r.side}${r.instrument ? " deriv" : ""}" title="${esc(posTitle(r))}">${posLabel(r)}</span></td>
     <td class="${r.lev > 1 ? "" : "open"}">${r.lev > 1 ? r.lev + "×" : "No"}</td>
     <td>${fmtDs(r.entryDate)}</td>
@@ -648,6 +666,7 @@ function renderTable(){
     <td class="num ${cls(r.ret)}">${pct(r.ret)}</td>
   </tr>${r.note ? `<tr class="note-row" data-for="${i}" hidden><td colspan="10">${String(r.note).split(/\n\s*\n/).map(x => `<p>${esc(x)}</p>`).join("")}</td></tr>` : ""}`).join("");
   $("#pf").innerHTML = head + (body || `<tr><td colspan="10" class="open">No positions.</td></tr>`);
+  $("#pf").querySelectorAll(".thesis .more").forEach(b => b.onclick = e => { e.stopPropagation(); const td = b.closest(".thesis"); td.classList.toggle("full"); b.textContent = td.classList.contains("full") ? "Less ↑" : "More ↓"; });
   $("#pf").querySelectorAll("tr.has-note").forEach(tr => tr.onclick = () => {
     const n = $("#pf").querySelector(`tr.note-row[data-for="${tr.dataset.i}"]`);
     n.hidden = !n.hidden; const btn = tr.querySelector(".notebtn"); if (btn) btn.textContent = n.hidden ? "Write-up ↓" : "Hide ↑";
