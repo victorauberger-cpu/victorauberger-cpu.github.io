@@ -130,5 +130,6 @@
   {"ticker": "CHPT", "name": "ChargePoint", "side": "long", "entryDate": "2026-12-04", "entry": 9.99, "exitDate": "2026-12-04", "exit": 9.91, "leverage": 10, "thesis": "", "entryTime": "16:20 (3 Dec after hours)", "exitTime": "16:24 (3 Dec after hours)"},
   {"ticker": "PATH", "name": "UiPath", "side": "long", "entryDate": "2026-12-04", "entry": 10.39, "exitDate": "2026-12-04", "exit": 10.2, "leverage": 10, "thesis": "", "entryTime": "16:26 (3 Dec after hours)", "exitTime": "16:28 (3 Dec after hours)"},
   {"ticker": "PATH", "name": "UiPath", "side": "short", "entryDate": "2026-12-04", "entry": 10.3, "exitDate": "2026-12-04", "exit": 10.2, "leverage": 15, "thesis": "", "entryTime": "16:28 (3 Dec after hours)", "exitTime": "16:28 (3 Dec after hours)"},
-  {"ticker": "PATH", "name": "UiPath", "side": "short", "entryDate": "2026-12-04", "entry": 10.3, "exitDate": "2026-12-04", "exit": 10.17, "leverage": 10, "thesis": "", "entryTime": "16:28 (3 Dec after hours)", "exitTime": "16:29 (3 Dec after hours)"}
+  {"ticker": "PATH", "name": "UiPath", "side": "short", "entryDate": "2026-12-04", "entry": 10.3, "exitDate": "2026-12-04", "exit": 10.17, "leverage": 10, "thesis": "", "entryTime": "16:28 (3 Dec after hours)", "exitTime": "16:29 (3 Dec after hours)"},
+  {"ticker": "PATH", "name": "UiPath", "side": "short", "entryDate": "2026-12-04", "entry": 10.4, "exitDate": "", "exit": null, "leverage": 10, "thesis": "", "entryTime": "16:31 (3 Dec after hours)"}
 ]
