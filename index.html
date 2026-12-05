@@ -484,25 +484,25 @@ function sliceRange(series){
   if (range === "1Y") from.setFullYear(from.getFullYear()-1);
   if (range === "YTD") { from.setMonth(0); from.setDate(1); }
   const i = Math.max(0, series.findIndex(d => new Date(d[0]) >= from) - 1);
-  const b1 = 1 + series[i][1], b2 = 1 + (series[i][2] ?? 0);   // rebase so the window starts at 0%
-  return series.slice(i).map(([d,v,w]) => [d, (1+v)/b1 - 1, w == null ? null : (1+w)/b2 - 1]);
+  const b1 = 1 + series[i][1], b2 = 1 + (series[i][2] ?? 0), b3 = 1 + (series[i][3] ?? 0);   // rebase so the window starts at 0%
+  return series.slice(i).map(([d,v,w,n]) => [d, (1+v)/b1 - 1, w == null ? null : (1+w)/b2 - 1, n == null ? null : (1+n)/b3 - 1]);
 }
 function niceStep(span){ const raw = span/4, mag = Math.pow(10, Math.floor(Math.log10(raw))); return [1,2,2.5,5,10].map(m=>m*mag).find(s => s >= raw); }
 
 function drawChart(){
   const box = $("#chart"); if (!box || box.offsetParent === null) return;
   const data = sliceRange(PRICES.series || []);
-  const hasB = data.some(d => d[2] != null);
+  const hasB = data.some(d => d[2] != null), hasN = data.some(d => d[3] != null);
   const bName = PRICES.benchmarkName || "S&P 500";
   const tip = $("#tip");
   box.querySelector("svg")?.remove(); box.querySelector(".empty")?.remove();
-  $("#legend").innerHTML = `<span><i style="background:var(--accent)"></i>Portfolio</span>` + (hasB ? `<span><i style="background:var(--bench)"></i>${esc(bName)}</span>` : "");
+  $("#legend").innerHTML = `<span><i style="background:var(--accent)"></i>Portfolio</span>` + (hasN ? `<span><i style="background:repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 7px);opacity:.75"></i>After Interactive Brokers costs</span>` : "") + (hasB ? `<span><i style="background:var(--bench)"></i>${esc(bName)}</span>` : "");
   if (!data.length){ $("#perfVal").textContent = "–"; return; }
 
   const last = data[data.length-1];
   $("#perfVal").textContent = pct(last[1], 2); $("#perfVal").className = "perf-val " + cls(last[1], 2);
   const since = range === "ALL" ? `since ${fmtD(data[0][0])}` : range === "YTD" ? "year to date" : `last ${range.toLowerCase()}`;
-  $("#perfLbl").textContent = since + (hasB && last[2] != null ? ` · ${bName} ${pct(last[2], 2)}` : "");
+  $("#perfLbl").textContent = since + (hasN && last[3] != null ? ` · after IBKR costs ${pct(last[3], 2)}` : "") + (hasB && last[2] != null ? ` · ${bName} ${pct(last[2], 2)}` : "");
 
   const daysSpan = (new Date(last[0]) - new Date(data[0][0])) / 864e5;
   if (daysSpan < 2){
@@ -511,7 +511,7 @@ function drawChart(){
   }
 
   const W = box.clientWidth, H = box.clientHeight, L = 46, R = hasB ? 78 : 8, T = 10, B = 24;
-  const vals = data.flatMap(d => [d[1], d[2]]).filter(v => v != null);
+  const vals = data.flatMap(d => [d[1], d[2], d[3]]).filter(v => v != null);
   let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
   const step = niceStep((hi - lo) || 0.01);
   lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step;
@@ -531,6 +531,7 @@ function drawChart(){
   });
   const pts = data.map(d => `${x(d[0]).toFixed(1)},${y(d[1]).toFixed(1)}`);
   const bpts = data.filter(d => d[2] != null).map(d => `${x(d[0]).toFixed(1)},${y(d[2]).toFixed(1)}`);
+  const npts = data.filter(d => d[3] != null).map(d => `${x(d[0]).toFixed(1)},${y(d[3]).toFixed(1)}`);
   const area = `M${x(data[0][0])},${y(0)} L${pts.join(" L")} L${x(last[0])},${y(0)} Z`;
 
   // end-of-line labels, nudged apart if they would overlap
@@ -546,6 +547,7 @@ function drawChart(){
     ${g}<line class="zero" x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}"/>
     <path class="area" d="${area}"/>
     ${bpts.length > 1 ? `<polyline class="bench" points="${bpts.join(" ")}"/>` : ""}
+    ${npts.length > 1 ? `<polyline points="${npts.join(" ")}" style="fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:4 3;opacity:.75"/>` : ""}
     <polyline class="line" points="${pts.join(" ")}"/>
     ${endLabels}
     <line class="cross" id="cx" y1="${T}" y2="${H-B}" visibility="hidden"/>
@@ -564,6 +566,7 @@ function drawChart(){
     cx.setAttribute("visibility","visible"); cd.setAttribute("visibility","visible");
     tip.hidden = false;
     tip.innerHTML = `${fmtD(data[i][0])}<br>Portfolio <b class="${cls(data[i][1])}">${pct(data[i][1])}</b>` +
+      (data[i][3] != null ? `<br>After IBKR costs <b class="${cls(data[i][3])}">${pct(data[i][3])}</b>` : "") +
       (data[i][2] != null ? `<br>${esc(bName)} <b>${pct(data[i][2])}</b>` : "");
     tip.style.left = Math.min(Math.max(X - tip.offsetWidth/2, 0), W - tip.offsetWidth) + "px";
     tip.style.top = Math.max(Math.min(Y, y(data[i][2] ?? data[i][1])) - tip.offsetHeight - 12, -8) + "px";
@@ -601,6 +604,16 @@ function renderRisk(){
     beta = cov / vb; corr = cov / Math.sqrt(vb * vp);
   }
   const f2 = x => x == null ? "–" : (x < 0 ? "−" : "") + Math.abs(x).toFixed(2);
+  // Jensen's alpha: daily regression of the portfolio's excess return on the S&P 500's, annualised (risk-free rate 4% a year)
+  const alpha = col => {
+    const pts = S.filter(d => d[0].endsWith("23:59") && d[col] != null && d[2] != null); if (pts.length < 20) return null;
+    const rf = 0.04 / 252, xs = [], ys = [];
+    for (let i = 1; i < pts.length; i++){ ys.push((1 + pts[i][col]) / (1 + pts[i-1][col]) - 1 - rf); xs.push((1 + pts[i][2]) / (1 + pts[i-1][2]) - 1 - rf); }
+    const n = xs.length, mx = xs.reduce((a,b)=>a+b,0)/n, my = ys.reduce((a,b)=>a+b,0)/n;
+    let sxy = 0, sxx = 0; for (let i = 0; i < n; i++){ sxy += (xs[i]-mx)*(ys[i]-my); sxx += (xs[i]-mx)**2; }
+    return (my - (sxy / sxx) * mx) * 252;
+  };
+  const aGross = alpha(1), aNet = S.some(d => d[3] != null) ? alpha(3) : null;
   const rows = [
     ["Total return", pct(P.total), B ? pct(B.total) : "–"],
     ["Annualised return", pct(P.cagr), B ? pct(B.cagr) : "–"],
@@ -610,10 +623,12 @@ function renderRisk(){
     ["Worst day", pct(P.worst), B ? pct(B.worst) : "–"],
     ["Beta to the S&P 500", f2(beta), "1.00"],
     ["Correlation with the S&P 500", f2(corr), "1.00"],
+    ["Alpha vs the S&P 500 (annualised, before costs)", aGross == null ? "–" : pct(aGross), "0.00%"],
+    ["Alpha after Interactive Brokers costs", aNet == null ? "–" : pct(aNet), "0.00%"],
   ];
   $("#risk").innerHTML = `<tr><th></th><th>Portfolio</th><th>${esc(PRICES.benchmarkName || "S&P 500")}</th></tr>` +
     rows.map(([l, a, b]) => `<tr><td>${l}</td><td>${a}</td><td>${b}</td></tr>`).join("");
-  $("#riskNote").textContent = `From daily returns since ${fmtD(S[0][0])}. Days with no open position count as invested in the S&P 500, which pulls beta and correlation towards 1.`;
+  $("#riskNote").textContent = `From daily returns since ${fmtD(S[0][0])}. Days with no open position count as invested in the S&P 500, which pulls beta and correlation towards 1. Alpha is Jensen's alpha against the S&P 500 with a 4% risk-free rate. Costs follow Interactive Brokers (IBKR Pro, fixed pricing): commissions of USD 0.005 a share on US stocks (at most 1% of the trade) and about 0.05–0.08% abroad, both ways and on the leveraged amount; margin interest of about 5.25% a year on the borrowed part of leveraged longs; and a 0.25% a year borrow fee on shorts, for each night held. Bid-ask spreads and slippage are not included.`;
 }
 function renderTradeStats(){
   const closed = rows.filter(r => !r.isOpen && r.ret != null);

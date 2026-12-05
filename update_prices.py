@@ -73,6 +73,30 @@ def fetch_closes(tickers, start):
     return closes.sort_index().ffill()
 
 
+# ---- Trading costs at Interactive Brokers (IBKR Pro, fixed pricing), as a share of the money in each trade ----
+IB_MARGIN_RATE = 0.0525     # USD margin loans: benchmark + 1.5%, about 5.1-5.4% a year; charged on the borrowed part of a leveraged long, per night held
+IB_BORROW_FEE = 0.0025      # borrow fee for easy-to-borrow (general collateral) stocks, a year on the value shorted, per night held
+def ib_commission(ticker, price):
+    """Commission per side as a fraction of the trade value (per-order minimums ignored: they depend on the amount)."""
+    suf = ticker.rsplit(".", 1)[1].upper() if "." in ticker else ""
+    if suf == "":
+        return min(0.005 / max(price, 0.01), 0.01)            # US stocks: USD 0.005 a share, at most 1% of the trade value
+    if suf in ("TO", "V", "NE", "CN"):
+        return min(0.01 / max(price, 0.01), 0.005)            # Canada: CAD 0.01 a share
+    return {"T": 0.0008, "HK": 0.0008, "KS": 0.0008, "TW": 0.0008, "SS": 0.0008, "SZ": 0.0008, "AX": 0.0008, "SI": 0.0008}.get(suf, 0.0005)   # Asia-Pacific about 0.08%, Europe and others about 0.05%
+
+def trade_costs(ticker, side, entry, entry_price, exit_, lev, index):
+    """Cumulative IBKR costs over a trade's life, per 1 unit put into it: commission on the way in (on the leveraged
+    amount), financing for each night held (margin interest on a leveraged long, borrow fee on a short), commission on the way out."""
+    c = ib_commission(ticker, entry_price) * lev
+    nightly = ((lev - 1) * IB_MARGIN_RATE if side != "short" else lev * IB_BORROW_FEE) / 360
+    out = []
+    for ts in index:
+        until = min(ts, exit_) if exit_ is not None else ts
+        nights = max(0, (until.normalize() - entry.normalize()).days)
+        out.append(c + nightly * nights + (c if exit_ is not None and ts >= exit_ else 0.0))
+    return pd.Series(out, index=index)
+
 def compute(positions, closes, settings=None, live=None):
     """Time-weighted performance, as funds report it.
     Each day: the gain of the open positions, weighted by their size, divided by what they were worth that
@@ -116,35 +140,36 @@ def compute(positions, closes, settings=None, live=None):
         lev = float(p.get("leverage") or 1)
         raw = path / e - 1 if p["side"].lower() != "short" else (e - path) / e
         value = (1 + lev * raw).clip(lower=1e-6)       # 1 unit put into the trade
+        net = (value - trade_costs(t, p["side"].lower(), entry, e, exit_, lev, value.index)).clip(lower=1e-6)
         w = float(p.get("weight") or 1)
         key = t + "_" + p["entryDate"]
-        legs.append((key, w, value, exit_ is None))
+        legs.append((key, w, value, net, exit_ is None))
 
     idx = closes.index[closes.index >= start].union(pd.DatetimeIndex([start]))
-    for _, _, value, _ in legs:
+    for _, _, value, _, _ in legs:
         idx = idx.union(value.index)
     idx = idx[idx >= start]
 
     # Each position keeps its last price on days its own market has no new price (another exchange traded,
     # or the day is still in progress), so it counts in the day's weights with a 0% move instead of the day's
     # return being computed from whichever single position happened to have a price.
-    filled = []
-    for key, w, value, still_open in legs:
-        end = idx.max() if still_open else value.index.max()      # open positions run to the latest date
-        span = idx[(idx >= value.index.min()) & (idx <= end)]
-        v = value.reindex(value.index.union(span)).ffill()
-        filled.append(((w * v.shift(1)).dropna().rename(key), (w * v.diff()).dropna().rename(key)))
-    legs = filled
-
-    if legs:
-        V = pd.concat([v for v, _ in legs], axis=1).reindex(idx)
-        G = pd.concat([g for _, g in legs], axis=1).reindex(idx)
+    def daily_returns(k):
+        filled = []
+        for leg in legs:
+            key, w, still_open, value = leg[0], leg[1], leg[4], leg[k]
+            end = idx.max() if still_open else value.index.max()      # open positions run to the latest date
+            span = idx[(idx >= value.index.min()) & (idx <= end)]
+            v = value.reindex(value.index.union(span)).ffill()
+            filled.append(((w * v.shift(1)).dropna().rename(key), (w * v.diff()).dropna().rename(key)))
+        if not filled:
+            return pd.Series(False, index=idx), pd.Series(float("nan"), index=idx)
+        V = pd.concat([v for v, _ in filled], axis=1).reindex(idx)
+        G = pd.concat([g for _, g in filled], axis=1).reindex(idx)
         den = V.sum(axis=1, min_count=1)
         held = den > 0
-        r_port = (G.sum(axis=1, min_count=1) / den).where(held)
-    else:
-        held = pd.Series(False, index=idx)
-        r_port = pd.Series(float("nan"), index=idx)
+        return held, (G.sum(axis=1, min_count=1) / den).where(held)
+    held, r_port = daily_returns(2)
+    _, r_net = daily_returns(3)
 
     bench = None
     if bs is not None and len(bs):
@@ -159,13 +184,15 @@ def compute(positions, closes, settings=None, live=None):
         bench = level / float(base) - 1
         last[b] = round(float(bs.iloc[-1]), 4)
         r_port = r_port.where(held, r_bench)            # idle money sits in the S&P 500
+        r_net = r_net.where(held, r_bench)
     port = (1 + r_port.fillna(0.0)).cumprod() - 1
+    port_net = (1 + r_net.fillna(0.0)).cumprod() - 1     # the same, after Interactive Brokers costs
 
     series = []
     for ts in idx:
         row = [ts.strftime("%Y-%m-%dT%H:%M"), round(float(port[ts]), 5)]
-        if bench is not None:
-            row.append(round(float(bench[ts]), 5))
+        row.append(round(float(bench[ts]), 5) if bench is not None else None)
+        row.append(round(float(port_net[ts]), 5))
         series.append(row)
     return last, series
 
