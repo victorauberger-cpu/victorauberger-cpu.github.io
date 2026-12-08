@@ -446,6 +446,7 @@ function tradeTs(date, time){
 // ---------- position labels: plain long/short, or the derivative used ----------
 function posLabel(r){
   const ins = String(r.instrument || "").toLowerCase(), side = String(r.side || "").toUpperCase();
+  if (ins === "option" && r.optionType === "synthetic") return "SYNTH " + side;
   if (ins === "option") return (r.optionType || (r.side === "short" ? "put" : "call")).toUpperCase();
   if (ins === "future") return "FUTURE " + side;
   if (ins === "cfd") return "CFD " + side;
@@ -454,6 +455,7 @@ function posLabel(r){
 }
 function posTitle(r){
   const ins = String(r.instrument || "").toLowerCase();
+  if (ins === "option" && r.optionType === "synthetic") return `Synthetic ${r.side}: a call bought and a put sold at the same strike, the current price. Moves one-for-one with the share price; return tracked on the underlying price.`;
   if (ins === "option") { const t = r.optionType || (r.side === "short" ? "put" : "call"); return `${t === "put" ? "Put" : "Call"} option: a derivative that gains when the share price ${t === "put" ? "falls" : "rises"}. Return tracked on the underlying share price, like a ${r.side} position.`; }
   if (r.instrument) return `${r.instrument}: a derivative, ${r.side} the underlying. Return tracked on the underlying price.`;
   return r.side === "short" ? "Short: gains when the price falls." : "Long: gains when the price rises.";
