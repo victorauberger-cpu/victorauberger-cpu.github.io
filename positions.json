@@ -159,5 +159,6 @@
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 141.13, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:37"},
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 141.99, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:59"},
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 142.45, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "11:24"},
-  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 143.19, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "12:03"}
+  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 143.19, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "12:03"},
+  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 143.52, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "12:10"}
 ]
