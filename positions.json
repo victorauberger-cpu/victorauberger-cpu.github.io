@@ -160,5 +160,6 @@
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 141.99, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:59"},
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 142.45, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "11:24"},
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 143.19, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "12:03"},
-  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 143.52, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "12:10"}
+  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 143.52, "exitDate": "", "exit": null, "leverage": 20, "thesis": "", "entryTime": "12:10"},
+  {"ticker": "LULU", "name": "Lululemon Athletica", "side": "short", "entryDate": "2026-12-09", "entry": 94.83, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "16:07 (8 Dec after hours)"}
 ]
