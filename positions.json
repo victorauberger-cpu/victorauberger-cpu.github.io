@@ -156,5 +156,6 @@
   {"ticker": "SKHY", "name": "SK Hynix (ADR)", "side": "short", "entryDate": "2026-12-08", "entry": 126.87, "exitDate": "2026-12-08", "exit": 126.69, "leverage": 5, "thesis": "", "entryTime": "10:01", "exitTime": "10:37"},
   {"ticker": "PANW", "name": "Palo Alto Networks", "side": "long", "entryDate": "2026-12-08", "entry": 466.93, "exitDate": "2026-12-08", "exit": 470.34, "leverage": 10, "thesis": "", "entryTime": "10:09", "exitTime": "10:18"},
   {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 140.53, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:14"},
-  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 141.13, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:37"}
+  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 141.13, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:37"},
+  {"ticker": "LDOS", "name": "Leidos", "side": "short", "entryDate": "2026-12-08", "entry": 141.99, "exitDate": "", "exit": null, "leverage": 15, "thesis": "", "entryTime": "10:59"}
 ]
