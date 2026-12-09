@@ -85,6 +85,31 @@ def ib_commission(ticker, price):
         return min(0.01 / max(price, 0.01), 0.005)            # Canada: CAD 0.01 a share
     return {"T": 0.0008, "HK": 0.0008, "KS": 0.0008, "TW": 0.0008, "SS": 0.0008, "SZ": 0.0008, "AX": 0.0008, "SI": 0.0008}.get(suf, 0.0005)   # Asia-Pacific about 0.08%, Europe and others about 0.05%
 
+
+import re as _re
+_TZ_OFF = {"CET": 6, "CEST": 6, "JST": 14, "KST": 14, "HKT": 13, "SGT": 13, "GMT": 5, "UTC": 5, "BST": 5, "AEDT": 16, "AEST": 15}
+
+
+def trade_time(date, tstr, is_exit):
+    """When a trade happened, as a New York clock time on its site date, so trades made one after another
+    in the same day compound in sequence instead of being averaged as if they ran at the same time.
+    After-hours fills are dated the next weekday on the site: they are placed just after midnight of that day,
+    before its pre-market and regular session. With no time recorded: start of day for an entry, close for an exit."""
+    d = pd.Timestamp(date)
+    t = str(tstr or "")
+    m = _re.match(r"\s*(\d{1,2}):(\d{2})", t)
+    if not m:
+        return d + EOD if is_exit else d
+    mins = int(m.group(1)) * 60 + int(m.group(2))
+    z = _re.search(r"\b(" + "|".join(_TZ_OFF) + r")\b", t)
+    if z:
+        mins -= _TZ_OFF[z.group(1)] * 60
+    if _re.search(r"after hours|overnight", t, _re.I) and mins >= 16 * 60:
+        mins = 1 + (mins - 16 * 60)
+    mins = max(1, min(mins, 23 * 60 + 57))
+    return d + pd.Timedelta(minutes=mins)
+
+
 def trade_costs(ticker, side, entry, entry_price, exit_, lev, index):
     """Cumulative IBKR costs over a trade's life, per 1 unit put into it: commission on the way in (on the leveraged
     amount), financing for each night held (margin interest on a leveraged long, borrow fee on a short), commission on the way out."""
@@ -113,8 +138,10 @@ def compute(positions, closes, settings=None, live=None):
         s = closes[t].dropna() if t in closes.columns else pd.Series(dtype=float)
         last[t] = round(float(s.iloc[-1]), 4) if len(s) else None
 
-        entry = pd.Timestamp(p["entryDate"])
-        exit_ = pd.Timestamp(p["exitDate"]) + EOD if p.get("exitDate") else None
+        entry = trade_time(p["entryDate"], p.get("entryTime"), False)
+        exit_ = trade_time(p["exitDate"], p.get("exitTime"), True) if p.get("exitDate") else None
+        if exit_ is not None and exit_ <= entry:
+            exit_ = entry + pd.Timedelta(minutes=1)
         mask = s.index > entry
         if exit_ is not None:
             mask &= s.index < exit_
