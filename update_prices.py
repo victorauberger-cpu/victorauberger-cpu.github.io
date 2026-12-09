@@ -90,6 +90,25 @@ import re as _re
 AH_SPLIT_FROM = "2026-12-09"
 
 
+# Real closing time of foreign markets, in New York time, so their daily move lands when it happened
+_CLOSE_NY = {".T": (1, 30), ".KS": (1, 30), ".KQ": (1, 30), ".HK": (3, 0), ".SS": (2, 0), ".SZ": (2, 0), ".TW": (0, 30),
+             ".SI": (4, 0), ".AX": (0, 0), ".NS": (5, 0), ".BO": (5, 0), ".L": (11, 30), ".DE": (11, 30), ".F": (11, 30),
+             ".PA": (11, 30), ".AS": (11, 30), ".BR": (11, 30), ".MI": (11, 30), ".MC": (11, 30), ".SW": (11, 30),
+             ".ST": (11, 30), ".CO": (11, 0), ".OL": (10, 25), ".HE": (11, 30), ".LS": (11, 30), ".VI": (11, 30)}
+
+
+def close_times(ticker, s):
+    """From AH_SPLIT_FROM on, stamp a foreign stock's daily closes at its market's real closing time (New York clock)."""
+    suf = "." + ticker.rsplit(".", 1)[1] if "." in ticker else ""
+    if suf not in _CLOSE_NY or not len(s):
+        return s
+    h, m = _CLOSE_NY[suf]
+    cut = pd.Timestamp(AH_SPLIT_FROM)
+    s = s.copy()
+    s.index = pd.DatetimeIndex([ts.normalize() + pd.Timedelta(hours=h, minutes=m) if ts.normalize() >= cut else ts for ts in s.index])
+    return s
+
+
 _TZ_OFF = {"CET": 6, "CEST": 6, "JST": 14, "KST": 14, "HKT": 13, "SGT": 13, "GMT": 5, "UTC": 5, "BST": 5, "AEDT": 16, "AEST": 15}
 
 
@@ -147,6 +166,7 @@ def compute(positions, closes, settings=None, live=None):
         t = p["ticker"]
         s = closes[t].dropna() if t in closes.columns else pd.Series(dtype=float)
         last[t] = round(float(s.iloc[-1]), 4) if len(s) else None
+        s = close_times(t, s)
 
         entry = pd.Timestamp(p["entryDate"])
         exit_ = pd.Timestamp(p["exitDate"]) + EOD if p.get("exitDate") else None
