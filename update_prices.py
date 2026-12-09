@@ -85,6 +85,21 @@ def ib_commission(ticker, price):
         return min(0.01 / max(price, 0.01), 0.005)            # Canada: CAD 0.01 a share
     return {"T": 0.0008, "HK": 0.0008, "KS": 0.0008, "TW": 0.0008, "SS": 0.0008, "SZ": 0.0008, "AX": 0.0008, "SI": 0.0008}.get(suf, 0.0005)   # Asia-Pacific about 0.08%, Europe and others about 0.05%
 
+
+import re as _re
+AH_SPLIT_FROM = "2026-12-09"
+
+
+def ah_time(date, tstr):
+    """For an after-hours fill ("16:07 (8 Dec after hours)"), a time just after midnight of its site date; otherwise None."""
+    t = str(tstr or "")
+    m = _re.match(r"\s*(\d{1,2}):(\d{2})", t)
+    if not m or not _re.search(r"after hours", t, _re.I):
+        return None
+    mins = max(0, int(m.group(1)) * 60 + int(m.group(2)) - 16 * 60)
+    return pd.Timestamp(date) + pd.Timedelta(minutes=1 + min(mins, 58))
+
+
 def trade_costs(ticker, side, entry, entry_price, exit_, lev, index):
     """Cumulative IBKR costs over a trade's life, per 1 unit put into it: commission on the way in (on the leveraged
     amount), financing for each night held (margin interest on a leveraged long, borrow fee on a short), commission on the way out."""
@@ -115,6 +130,15 @@ def compute(positions, closes, settings=None, live=None):
 
         entry = pd.Timestamp(p["entryDate"])
         exit_ = pd.Timestamp(p["exitDate"]) + EOD if p.get("exitDate") else None
+        # From AH_SPLIT_FROM on, after-hours trades (dated the next weekday) form their own block just after midnight,
+        # and that day's regular trades start after it, so the two compound instead of being averaged together.
+        # Earlier days keep the original method unchanged.
+        if p["entryDate"] >= AH_SPLIT_FROM:
+            entry = ah_time(p["entryDate"], p.get("entryTime")) or entry + pd.Timedelta(hours=1)
+        if exit_ is not None and p["exitDate"] >= AH_SPLIT_FROM:
+            exit_ = ah_time(p["exitDate"], p.get("exitTime")) or exit_
+            if exit_ <= entry:
+                exit_ = entry + pd.Timedelta(minutes=1)
         mask = s.index > entry
         if exit_ is not None:
             mask &= s.index < exit_
