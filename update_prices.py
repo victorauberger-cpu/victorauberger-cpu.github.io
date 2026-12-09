@@ -90,6 +90,26 @@ import re as _re
 AH_SPLIT_FROM = "2026-12-09"
 
 
+_TZ_OFF = {"CET": 6, "CEST": 6, "JST": 14, "KST": 14, "HKT": 13, "SGT": 13, "GMT": 5, "UTC": 5, "BST": 5, "AEDT": 16, "AEST": 15}
+
+
+def trade_time(date, tstr, is_exit):
+    """A trade's New York clock time on its site date. After-hours fills (dated the next weekday) go just after
+    midnight of that date, before its pre-market and session. No time recorded: start of day (entry) or close (exit)."""
+    d = pd.Timestamp(date)
+    t = str(tstr or "")
+    m = _re.match(r"\s*(\d{1,2}):(\d{2})", t)
+    if not m:
+        return d + EOD if is_exit else d
+    mins = int(m.group(1)) * 60 + int(m.group(2))
+    z = _re.search(r"\b(" + "|".join(_TZ_OFF) + r")\b", t)
+    if z:
+        mins -= _TZ_OFF[z.group(1)] * 60
+    if _re.search(r"after hours|overnight", t, _re.I) and mins >= 16 * 60:
+        mins = 1 + (mins - 16 * 60)
+    return d + pd.Timedelta(minutes=max(1, min(mins, 23 * 60 + 57)))
+
+
 def ah_time(date, tstr):
     """For an after-hours fill ("16:07 (8 Dec after hours)"), a time just after midnight of its site date; otherwise None."""
     t = str(tstr or "")
@@ -130,13 +150,12 @@ def compute(positions, closes, settings=None, live=None):
 
         entry = pd.Timestamp(p["entryDate"])
         exit_ = pd.Timestamp(p["exitDate"]) + EOD if p.get("exitDate") else None
-        # From AH_SPLIT_FROM on, after-hours trades (dated the next weekday) form their own block just after midnight,
-        # and that day's regular trades start after it, so the two compound instead of being averaged together.
-        # Earlier days keep the original method unchanged.
+        # From AH_SPLIT_FROM on, each trade counts from its exact entry time to its exact exit time: trades held at the same
+        # time share the money, trades made one after another compound. Earlier days keep the original method unchanged.
         if p["entryDate"] >= AH_SPLIT_FROM:
-            entry = ah_time(p["entryDate"], p.get("entryTime")) or entry + pd.Timedelta(hours=1)
+            entry = trade_time(p["entryDate"], p.get("entryTime"), False)
         if exit_ is not None and p["exitDate"] >= AH_SPLIT_FROM:
-            exit_ = ah_time(p["exitDate"], p.get("exitTime")) or exit_
+            exit_ = trade_time(p["exitDate"], p.get("exitTime"), True)
             if exit_ <= entry:
                 exit_ = entry + pd.Timedelta(minutes=1)
         mask = s.index > entry
