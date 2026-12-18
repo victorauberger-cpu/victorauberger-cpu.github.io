@@ -2,5 +2,6 @@
   "benchmark": "^GSPC",
   "benchmarkName": "S&P 500",
   "inception": "2024-01-30",
-  "benchmarkAtInception": null
+  "benchmarkAtInception": null,
+  "idleCashFrom": "2026-12-18T12:42"
 }

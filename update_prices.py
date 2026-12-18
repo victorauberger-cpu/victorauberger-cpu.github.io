@@ -212,6 +212,9 @@ def compute(positions, closes, settings=None, live=None):
     for _, _, value, _, _ in legs:
         idx = idx.union(value.index)
     idx = idx[idx >= start]
+    cash_from = pd.Timestamp(settings["idleCashFrom"]) if settings.get("idleCashFrom") else None
+    if cash_from is not None and cash_from >= start:
+        idx = idx.union(pd.DatetimeIndex([cash_from]))
 
     # Each position keeps its last price on days its own market has no new price (another exchange traded,
     # or the day is still in progress), so it counts in the day's weights with a 0% move instead of the day's
@@ -246,8 +249,9 @@ def compute(positions, closes, settings=None, live=None):
         r_bench = level.pct_change().fillna(0.0)
         bench = level / float(base) - 1
         last[b] = round(float(bs.iloc[-1]), 4)
-        r_port = r_port.where(held, r_bench)            # idle money sits in the S&P 500
-        r_net = r_net.where(held, r_bench)
+        idle = r_bench if cash_from is None else r_bench.where(r_bench.index <= cash_from, 0.0)
+        r_port = r_port.where(held, idle)               # idle money sits in the S&P 500 (as cash from idleCashFrom on)
+        r_net = r_net.where(held, idle)
     port = (1 + r_port.fillna(0.0)).cumprod() - 1
     port_net = (1 + r_net.fillna(0.0)).cumprod() - 1     # the same, after Interactive Brokers costs
 
